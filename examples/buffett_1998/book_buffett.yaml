@@ -1,0 +1,55 @@
+# Book config for Warren Buffett's 1998 University of Florida lecture
+# Usage: python -m pdf_to_book --config book_buffett.yaml
+
+source:
+  pdf_url: "https://tilsonfunds.com/BuffettUofFloridaspeech.pdf"
+  type: lecture
+  author: "Warren Buffett"
+  date: "October 15, 1998"
+  location: "University of Florida, Gainesville"
+  event: "Graham-Buffett Teaching Endowment inaugural lecture"
+
+book:
+  title_en: "Lessons from Omaha: What Warren Buffett Taught MBA Students in 1998"
+  title_zh: "奥马哈的智慧：巴菲特1998年佛罗里达大学演讲精解"
+  subtitle_en: "从奥马哈到华尔街"
+  slug: "buffett_book"
+  num_chapters: 8
+  target_audience: "retail investors and MBA students"
+  tone: "accessible but rigorous, like a smart friend explaining over coffee"
+  domain: "investing and business principles"
+
+context: |
+  LTCM just collapsed (September 1998). Asian Financial Crisis still
+  reverberating. Dot-com bubble inflating — Amazon at $100, will crash to $6.
+  Buffett being called "washed up" for avoiding tech stocks.
+  S&P 500 PE ratio at historical highs.
+
+glossary:
+  economic moat: 经济护城河
+  circle of competence: 能力圈
+  margin of safety: 安全边际
+  intrinsic value: 内在价值
+  compound interest: 复利
+  opportunity cost: 机会成本
+  pricing power: 定价权
+  share of mind: 心智份额
+  return on equity (ROE): 净资产收益率
+  leverage: 杠杆
+  six-sigma event: 六西格玛事件
+  cigar butt investing: 烟蒂投资法
+  float: 浮存金
+  capital allocation: 资本配置
+  dollar-cost averaging (DCA): 定投
+  lump sum investing: 一次性投资
+  scuttlebutt method: 闲聊调研法
+  Mr. Market: 市场先生
+  book value: 账面价值
+  free cash flow (FCF): 自由现金流
+  PE ratio: 市盈率
+  DCF (discounted cash flow): 现金流折现
+  risk premium: 风险溢价
+  mean reversion: 均值回归
+  tail risk: 尾部风险
+  survivorship bias: 幸存者偏差
+  sunk cost: 沉没成本
