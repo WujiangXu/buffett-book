@@ -154,10 +154,18 @@ def main():
         "--reset", action="store_true",
         help="Delete checkpoint and start fresh",
     )
+    parser.add_argument(
+        "--model", default=None,
+        help="Override LLM model (e.g. gpt-4o-mini for testing)",
+    )
     args = parser.parse_args()
 
     # Load book config before running pipeline
     load_book_config(args.config)
+    if args.model:
+        import buffett_book.config as _cfg
+        _cfg.MODEL = args.model
+        log.info("Model override: %s", args.model)
     log.info("Loaded config: %s", args.config)
     log.info("Book: %s", BOOK.get("book", {}).get("title_en", "Untitled"))
 
