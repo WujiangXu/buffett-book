@@ -1,5 +1,5 @@
 # Book config for Warren Buffett's 1998 University of Florida lecture
-# Usage: python -m buffett_book --config book_buffett.yaml
+# Usage: python -m pdf_to_book --config book_buffett.yaml
 
 source:
   pdf_url: "https://tilsonfunds.com/BuffettUofFloridaspeech.pdf"

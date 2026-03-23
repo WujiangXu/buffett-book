@@ -27,16 +27,16 @@ export AWS_DEFAULT_REGION="us-west-2"
 
 ```bash
 # Run with the Buffett lecture config (default)
-python -m buffett_book --config book_buffett.yaml
+python -m pdf_to_book --config book_buffett.yaml
 
 # Use your own PDF + config
-python -m buffett_book --config my_book.yaml
+python -m pdf_to_book --config my_book.yaml
 
 # Resume from a specific phase
-python -m buffett_book --config my_book.yaml --from-phase chapters
+python -m pdf_to_book --config my_book.yaml --from-phase chapters
 
 # Reset and start fresh
-python -m buffett_book --config my_book.yaml --reset
+python -m pdf_to_book --config my_book.yaml --reset
 ```
 
 ## Book Config Format
@@ -75,9 +75,9 @@ See `book_buffett.yaml` for a complete example.
 ## Project Structure
 
 ```
-buffett-book/
+pdf-to-book/
 ├── book_buffett.yaml          # Example config (Buffett 1998 lecture)
-├── buffett_book/              # Python package
+├── pdf_to_book/              # Python package
 │   ├── run_pipeline.py        # Main orchestrator (6 phases)
 │   ├── config.py              # LLM constants + YAML loader
 │   ├── prompts.py             # Template functions (populated from YAML)

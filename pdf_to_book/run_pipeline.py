@@ -5,9 +5,9 @@ Transforms any PDF (lecture, paper, interview) into an educational
 bilingual book (English + Chinese) via multi-phase LLM calls.
 
 Usage:
-    python -m buffett_book --config book_buffett.yaml
-    python -m buffett_book --config book_buffett.yaml --from-phase chapters
-    python -m buffett_book --config book_buffett.yaml --reset
+    python -m pdf_to_book --config book_buffett.yaml
+    python -m pdf_to_book --config book_buffett.yaml --from-phase chapters
+    python -m pdf_to_book --config book_buffett.yaml --reset
 
 Environment variables:
     LLAMA_CLOUD_API_KEY  — Required for PDF extraction (Phase 0)
@@ -31,7 +31,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     datefmt="%H:%M:%S",
 )
-log = logging.getLogger("buffett_book")
+log = logging.getLogger("pdf_to_book")
 
 PHASES = ["pdf", "plan", "chapters", "bookends", "review", "assemble"]
 
@@ -163,7 +163,7 @@ def main():
     # Load book config before running pipeline
     load_book_config(args.config)
     if args.model:
-        import buffett_book.config as _cfg
+        import pdf_to_book.config as _cfg
         _cfg.MODEL = args.model
         log.info("Model override: %s", args.model)
     log.info("Loaded config: %s", args.config)
