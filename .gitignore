@@ -1,6 +1,6 @@
-buffett_book/output/
-buffett_book/input/
-buffett_book/checkpoint.json
+input/
+output/
+checkpoint.json
 *.pyc
 __pycache__/
 .env
