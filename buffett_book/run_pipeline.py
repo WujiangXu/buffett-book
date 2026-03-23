@@ -1,26 +1,13 @@
 #!/usr/bin/env python3
-"""Buffett Book Generation Pipeline — Main Entry Point.
+"""PDF-to-Book Generation Pipeline.
 
-Transforms Warren Buffett's 1998 University of Florida lecture into
-an educational book in two versions (English + Chinese).
+Transforms any PDF (lecture, paper, interview) into an educational
+bilingual book (English + Chinese) via multi-phase LLM calls.
 
 Usage:
-    # Full pipeline
-    python -m buffett_book.run_pipeline
-
-    # Resume from a specific phase
-    python -m buffett_book.run_pipeline --from-phase chapters
-
-    # Fresh start (reset checkpoint)
-    python -m buffett_book.run_pipeline --reset
-
-Phases (in order):
-    pdf        — Download PDF and extract text via LlamaParse
-    plan       — Generate chapter plan from transcript
-    chapters   — Generate 8 chapters (EN + ZH)
-    bookends   — Generate Introduction + Conclusion (EN + ZH)
-    review     — Quality review of English manuscript
-    assemble   — Stitch final books
+    python -m buffett_book --config book_buffett.yaml
+    python -m buffett_book --config book_buffett.yaml --from-phase chapters
+    python -m buffett_book --config book_buffett.yaml --reset
 
 Environment variables:
     LLAMA_CLOUD_API_KEY  — Required for PDF extraction (Phase 0)
@@ -34,6 +21,7 @@ import sys
 
 from .checkpoint import load_checkpoint, save_checkpoint, is_done, mark_done
 from .config import (
+    load_book_config, BOOK,
     CHAPTER_PLAN_PATH, EXTRACTED_TEXT_PATH, CHECKPOINT_FILE,
     OUTPUT_DIR, CHAPTERS_DIR, FINAL_DIR,
 )
@@ -49,14 +37,12 @@ PHASES = ["pdf", "plan", "chapters", "bookends", "review", "assemble"]
 
 
 def run_pipeline(from_phase: str | None = None, reset: bool = False):
-    """Run the full pipeline with checkpoint/resume support."""
     if reset and CHECKPOINT_FILE.exists():
         CHECKPOINT_FILE.unlink()
         log.info("Checkpoint reset.")
 
     state = load_checkpoint()
 
-    # Determine starting phase
     start_idx = 0
     if from_phase:
         if from_phase not in PHASES:
@@ -65,7 +51,6 @@ def run_pipeline(from_phase: str | None = None, reset: bool = False):
         start_idx = PHASES.index(from_phase)
         log.info("Starting from phase: %s", from_phase)
 
-    # Ensure output dirs exist
     for d in [OUTPUT_DIR, CHAPTERS_DIR, FINAL_DIR]:
         d.mkdir(parents=True, exist_ok=True)
 
@@ -103,7 +88,7 @@ def run_pipeline(from_phase: str | None = None, reset: bool = False):
             log.error("No chapter plan found. Run with --from-phase plan first.")
             sys.exit(1)
 
-    # ── Phase 2: Generate chapters (EN + ZH) ─────────────────────
+    # ── Phase 2: Generate chapters ───────────────────────────────
     if start_idx <= 2:
         log.info("=" * 60)
         log.info("Phase 2: Chapter Generation (EN + ZH)")
@@ -142,24 +127,25 @@ def run_pipeline(from_phase: str | None = None, reset: bool = False):
         from .assembler import assemble_book
         en_book = assemble_book("en")
         zh_book = assemble_book("zh")
-
-        en_words = len(en_book.split())
-        zh_chars = len(zh_book)
-        log.info("English book: ~%d words", en_words)
-        log.info("Chinese book: ~%d characters", zh_chars)
+        log.info("English book: ~%d words", len(en_book.split()))
+        log.info("Chinese book: ~%d characters", len(zh_book))
         state = mark_done(state, "assemble")
         save_checkpoint(state)
 
-    # ── Summary ──────────────────────────────────────────────────
+    slug = BOOK.get("_slug", "book")
     log.info("=" * 60)
     log.info("Pipeline complete!")
-    log.info("  EN: %s", FINAL_DIR / "buffett_book_en.md")
-    log.info("  ZH: %s", FINAL_DIR / "buffett_book_zh.md")
+    log.info("  EN: %s", FINAL_DIR / f"{slug}_en.md")
+    log.info("  ZH: %s", FINAL_DIR / f"{slug}_zh.md")
     log.info("=" * 60)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Buffett Book Generation Pipeline")
+    parser = argparse.ArgumentParser(description="PDF-to-Book Generation Pipeline")
+    parser.add_argument(
+        "--config", default="book_buffett.yaml",
+        help="Path to book YAML config (default: book_buffett.yaml)",
+    )
     parser.add_argument(
         "--from-phase", choices=PHASES,
         help="Start from a specific phase (skip earlier phases)",
@@ -169,6 +155,12 @@ def main():
         help="Delete checkpoint and start fresh",
     )
     args = parser.parse_args()
+
+    # Load book config before running pipeline
+    load_book_config(args.config)
+    log.info("Loaded config: %s", args.config)
+    log.info("Book: %s", BOOK.get("book", {}).get("title_en", "Untitled"))
+
     run_pipeline(from_phase=args.from_phase, reset=args.reset)
 
 

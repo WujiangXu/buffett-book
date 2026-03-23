@@ -5,12 +5,10 @@ import logging
 
 from .llm_utils import llm_call
 
-from .config import MODEL, MAX_TOKENS, TEMPERATURE, OUTPUT_DIR, CHAPTER_PLAN_PATH
+from .config import MODEL, MAX_TOKENS, TEMPERATURE, BOOK, OUTPUT_DIR, CHAPTER_PLAN_PATH
 from .prompts import (
-    INTRO_SYSTEM, INTRO_USER_EN,
-    CONCLUSION_USER_EN,
-    TRANSLATE_SYSTEM_ZH, TRANSLATE_USER_ZH,
-    GLOSSARY_TABLE, CHAPTER_SYSTEM_EN,
+    intro_system, intro_user_en, conclusion_user_en,
+    translate_system_zh, TRANSLATE_USER_ZH,
 )
 
 log = logging.getLogger(__name__)
@@ -29,14 +27,13 @@ def _load_toc() -> str:
 
 
 def generate_introduction_en() -> str:
-    """Generate English introduction."""
     toc = _load_toc()
     log.info("Generating Introduction (EN) ...")
     response = llm_call(
         model=MODEL,
         messages=[
-            {"role": "system", "content": INTRO_SYSTEM},
-            {"role": "user", "content": INTRO_USER_EN.format(table_of_contents=toc)},
+            {"role": "system", "content": intro_system(BOOK)},
+            {"role": "user", "content": intro_user_en(BOOK, toc)},
         ],
         temperature=TEMPERATURE,
         max_tokens=MAX_TOKENS,
@@ -45,14 +42,13 @@ def generate_introduction_en() -> str:
 
 
 def generate_conclusion_en() -> str:
-    """Generate English conclusion."""
     toc = _load_toc()
     log.info("Generating Conclusion (EN) ...")
     response = llm_call(
         model=MODEL,
         messages=[
-            {"role": "system", "content": INTRO_SYSTEM},
-            {"role": "user", "content": CONCLUSION_USER_EN.format(table_of_contents=toc)},
+            {"role": "system", "content": intro_system(BOOK)},
+            {"role": "user", "content": conclusion_user_en(BOOK, toc)},
         ],
         temperature=TEMPERATURE,
         max_tokens=MAX_TOKENS,
@@ -61,11 +57,10 @@ def generate_conclusion_en() -> str:
 
 
 def _translate(en_text: str) -> str:
-    """Translate to Chinese."""
     response = llm_call(
         model=MODEL,
         messages=[
-            {"role": "system", "content": TRANSLATE_SYSTEM_ZH},
+            {"role": "system", "content": translate_system_zh(BOOK)},
             {"role": "user", "content": TRANSLATE_USER_ZH.format(chapter_content=en_text)},
         ],
         temperature=0.3,
@@ -75,12 +70,10 @@ def _translate(en_text: str) -> str:
 
 
 def generate_bookends(state: dict) -> dict:
-    """Generate intro + conclusion in both languages."""
     from .checkpoint import is_done, mark_done, save_checkpoint
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Introduction EN
     intro_en_path = OUTPUT_DIR / "intro_en.md"
     if not is_done(state, "intro_en"):
         text = generate_introduction_en()
@@ -92,7 +85,6 @@ def generate_bookends(state: dict) -> dict:
         text = intro_en_path.read_text(encoding="utf-8")
         log.info("Skipping intro_en (done)")
 
-    # Introduction ZH
     if not is_done(state, "intro_zh"):
         zh = _translate(text)
         (OUTPUT_DIR / "intro_zh.md").write_text(zh, encoding="utf-8")
@@ -102,7 +94,6 @@ def generate_bookends(state: dict) -> dict:
     else:
         log.info("Skipping intro_zh (done)")
 
-    # Conclusion EN
     concl_en_path = OUTPUT_DIR / "conclusion_en.md"
     if not is_done(state, "conclusion_en"):
         text = generate_conclusion_en()
@@ -114,7 +105,6 @@ def generate_bookends(state: dict) -> dict:
         text = concl_en_path.read_text(encoding="utf-8")
         log.info("Skipping conclusion_en (done)")
 
-    # Conclusion ZH
     if not is_done(state, "conclusion_zh"):
         zh = _translate(text)
         (OUTPUT_DIR / "conclusion_zh.md").write_text(zh, encoding="utf-8")

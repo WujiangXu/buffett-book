@@ -1,24 +1,45 @@
-"""Configuration constants for Buffett Book pipeline."""
+"""Configuration: LLM constants + book config loaded from YAML."""
 
 from pathlib import Path
 
-# LLM
-MODEL = "bedrock/us.anthropic.claude-opus-4-6-v1"
-MAX_TOKENS = 16384  # Opus 4.6 supports up to 128K; llm_utils defaults to 1024
-TEMPERATURE = 0.7
-NUM_CHAPTERS = 8
+import yaml
 
-# Paths — data lives at repo root, not inside the package
+# ── LLM constants (not book-specific) ─────────────────────────────
+MODEL = "bedrock/us.anthropic.claude-opus-4-6-v1"
+MAX_TOKENS = 16384
+TEMPERATURE = 0.7
+
+# ── Paths ─────────────────────────────────────────────────────────
 REPO_ROOT = Path(__file__).parent.parent
 INPUT_DIR = REPO_ROOT / "input"
 OUTPUT_DIR = REPO_ROOT / "output"
 CHAPTERS_DIR = OUTPUT_DIR / "chapters"
 FINAL_DIR = OUTPUT_DIR / "final"
 CHECKPOINT_FILE = REPO_ROOT / "checkpoint.json"
-
-# PDF
-PDF_URL = "https://tilsonfunds.com/BuffettUofFloridaspeech.pdf"
-PDF_PATH = INPUT_DIR / "buffett_florida_1998.pdf"
 EXTRACTED_TEXT_PATH = OUTPUT_DIR / "extracted_text.md"
 CHAPTER_PLAN_PATH = OUTPUT_DIR / "chapter_plan.json"
 REVIEW_NOTES_PATH = OUTPUT_DIR / "review_notes.json"
+
+# ── Default book config (overridden by load_book_config) ──────────
+BOOK: dict = {}
+
+
+def load_book_config(config_path: str | Path = "book_buffett.yaml") -> dict:
+    """Load book config from YAML. Returns the config dict and sets module-level BOOK."""
+    path = Path(config_path)
+    if not path.is_absolute():
+        path = REPO_ROOT / path
+    if not path.exists():
+        raise FileNotFoundError(f"Book config not found: {path}")
+    # Mutate in-place so `from config import BOOK` refs stay valid
+    BOOK.clear()
+    BOOK.update(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+    # Derive convenience fields
+    src = BOOK.get("source", {})
+    bk = BOOK.get("book", {})
+    BOOK["_pdf_url"] = src.get("pdf_url", "")
+    BOOK["_pdf_local"] = src.get("pdf_path", "")
+    BOOK["_num_chapters"] = bk.get("num_chapters", 8)
+    BOOK["_slug"] = bk.get("slug", "book")
+    return BOOK

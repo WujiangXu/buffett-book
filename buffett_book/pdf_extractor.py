@@ -2,25 +2,48 @@
 
 import logging
 import os
+from pathlib import Path
 
 import requests
 
-from .config import PDF_URL, PDF_PATH, EXTRACTED_TEXT_PATH, INPUT_DIR, OUTPUT_DIR
+from .config import BOOK, EXTRACTED_TEXT_PATH, INPUT_DIR, OUTPUT_DIR
 
 log = logging.getLogger(__name__)
 
 
-def download_pdf() -> None:
-    """Download the Buffett lecture PDF if not already present."""
-    if PDF_PATH.exists():
-        log.info("PDF already downloaded: %s", PDF_PATH)
-        return
+def download_pdf() -> Path:
+    """Download or locate the source PDF. Returns path to PDF."""
+    src = BOOK.get("source", {})
+    # Local path takes priority
+    local = src.get("pdf_path", "")
+    if local:
+        p = Path(local)
+        if not p.is_absolute():
+            from .config import REPO_ROOT
+            p = REPO_ROOT / p
+        if p.exists():
+            log.info("Using local PDF: %s", p)
+            return p
+        raise FileNotFoundError(f"Local PDF not found: {p}")
+
+    # Download from URL
+    url = src.get("pdf_url", "")
+    if not url:
+        raise RuntimeError("No pdf_url or pdf_path in book config")
+
+    pdf_name = url.rsplit("/", 1)[-1] or "source.pdf"
+    pdf_path = INPUT_DIR / pdf_name
+    if pdf_path.exists():
+        log.info("PDF already downloaded: %s", pdf_path)
+        return pdf_path
+
     INPUT_DIR.mkdir(parents=True, exist_ok=True)
-    log.info("Downloading PDF from %s ...", PDF_URL)
-    resp = requests.get(PDF_URL, timeout=60)
+    log.info("Downloading PDF from %s ...", url)
+    resp = requests.get(url, timeout=60)
     resp.raise_for_status()
-    PDF_PATH.write_bytes(resp.content)
-    log.info("Saved PDF (%d bytes) to %s", len(resp.content), PDF_PATH)
+    pdf_path.write_bytes(resp.content)
+    log.info("Saved PDF (%d bytes) to %s", len(resp.content), pdf_path)
+    return pdf_path
 
 
 def extract_text() -> str:
@@ -36,11 +59,13 @@ def extract_text() -> str:
             "Set it before running the pipeline."
         )
 
+    pdf_path = download_pdf()
+
     from llama_parse import LlamaParse
 
     parser = LlamaParse(api_key=api_key, result_type="markdown")
     log.info("Parsing PDF with LlamaParse ...")
-    documents = parser.load_data(str(PDF_PATH))
+    documents = parser.load_data(str(pdf_path))
     text = "\n\n".join(doc.text for doc in documents)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

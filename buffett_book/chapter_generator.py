@@ -8,14 +8,13 @@ from .llm_utils import llm_call
 
 from .checkpoint import is_done, mark_done, save_checkpoint
 from .config import (
-    MODEL, MAX_TOKENS, TEMPERATURE,
-    NUM_CHAPTERS, CHAPTER_PLAN_PATH, CHAPTERS_DIR, OUTPUT_DIR,
+    MODEL, MAX_TOKENS, TEMPERATURE, BOOK,
+    CHAPTER_PLAN_PATH, CHAPTERS_DIR, OUTPUT_DIR,
 )
 from .prompts import (
-    CHAPTER_PLAN_SYSTEM, CHAPTER_PLAN_USER,
-    CHAPTER_SYSTEM_EN, CHAPTER_USER_EN,
-    TRANSLATE_SYSTEM_ZH, TRANSLATE_USER_ZH,
-    GLOSSARY_TABLE,
+    chapter_plan_system, chapter_plan_user,
+    chapter_system_en, CHAPTER_USER_EN,
+    translate_system_zh, TRANSLATE_USER_ZH,
 )
 
 log = logging.getLogger(__name__)
@@ -23,11 +22,8 @@ log = logging.getLogger(__name__)
 
 def _repair_json(s: str) -> str:
     """Best-effort repair of common LLM JSON issues."""
-    # Remove trailing commas before } or ]
     s = re.sub(r",\s*([}\]])", r"\1", s)
-    # Fix missing commas between } { or ] [ or "value" "key"
     s = re.sub(r'([\}\]"])\s*\n\s*([{\["])', r"\1,\n\2", s)
-    # Close unclosed braces/brackets (truncated output)
     opens = s.count("{") - s.count("}")
     s += "}" * max(0, opens)
     opens = s.count("[") - s.count("]")
@@ -38,12 +34,10 @@ def _repair_json(s: str) -> str:
 def _extract_json(text: str) -> dict:
     """Parse JSON from LLM response, with repair for common issues."""
     text = text.strip()
-    # Try direct parse
     try:
         return json.loads(text)
     except json.JSONDecodeError:
         pass
-    # Strip markdown code fences (closed or unclosed)
     match = re.search(r"```(?:json)?\s*\n(.*?)(?:\n```|$)", text, re.DOTALL)
     if match:
         inner = match.group(1).strip()
@@ -51,7 +45,6 @@ def _extract_json(text: str) -> dict:
             return json.loads(inner)
         except json.JSONDecodeError:
             text = inner
-    # Extract first { to last }
     start = text.find("{")
     end = text.rfind("}")
     if start != -1 and end != -1:
@@ -64,7 +57,6 @@ def _extract_json(text: str) -> dict:
                 return json.loads(repaired)
             except json.JSONDecodeError:
                 pass
-    # Last resort: find { and repair truncated output
     if start != -1:
         candidate = text[start:]
         repaired = _repair_json(candidate)
@@ -81,8 +73,8 @@ def generate_chapter_plan(transcript: str) -> dict:
     response = llm_call(
         model=MODEL,
         messages=[
-            {"role": "system", "content": CHAPTER_PLAN_SYSTEM},
-            {"role": "user", "content": CHAPTER_PLAN_USER.format(transcript=transcript)},
+            {"role": "system", "content": chapter_plan_system(BOOK)},
+            {"role": "user", "content": chapter_plan_user(BOOK, transcript)},
         ],
         temperature=TEMPERATURE,
         max_tokens=MAX_TOKENS,
@@ -99,7 +91,6 @@ def generate_chapter_plan(transcript: str) -> dict:
 
 
 def _build_toc(plan: dict) -> str:
-    """Build table of contents string from chapter plan."""
     lines = []
     for ch in plan["chapters"]:
         num = ch["chapter_number"]
@@ -111,25 +102,22 @@ def _build_toc(plan: dict) -> str:
 
 
 def _get_prev_tail(chapter_num: int) -> str:
-    """Get last ~300 words of previous chapter for transition."""
     if chapter_num <= 1:
+        src = BOOK.get("source", {})
         return (
-            "This is Chapter 1. Open with the scene-setting: October 15, 1998, "
-            "University of Florida, MBA students, just weeks after the LTCM crisis."
+            f"This is Chapter 1. Open with scene-setting: "
+            f"{src.get('date', '')}. {src.get('location', '')}. "
+            f"{src.get('event', '')}."
         )
     prev_path = CHAPTERS_DIR / f"ch{chapter_num - 1:02d}_en.md"
     if not prev_path.exists():
         return "(Previous chapter not available)"
     text = prev_path.read_text(encoding="utf-8")
     words = text.split()
-    tail = " ".join(words[-300:]) if len(words) > 300 else text
-    return tail
+    return " ".join(words[-300:]) if len(words) > 300 else text
 
 
-def generate_chapter_en(
-    plan: dict, chapter_num: int, transcript: str
-) -> str:
-    """Generate one English chapter with Chinese annotations."""
+def generate_chapter_en(plan: dict, chapter_num: int, transcript: str) -> str:
     ch = plan["chapters"][chapter_num - 1]
     toc = _build_toc(plan)
     prev_tail = _get_prev_tail(chapter_num)
@@ -143,10 +131,7 @@ def generate_chapter_en(
     response = llm_call(
         model=MODEL,
         messages=[
-            {
-                "role": "system",
-                "content": CHAPTER_SYSTEM_EN.format(glossary=GLOSSARY_TABLE),
-            },
+            {"role": "system", "content": chapter_system_en(BOOK)},
             {
                 "role": "user",
                 "content": CHAPTER_USER_EN.format(
@@ -163,17 +148,15 @@ def generate_chapter_en(
         temperature=TEMPERATURE,
         max_tokens=MAX_TOKENS,
     )
-    text = response.choices[0].message.content
-    return text
+    return response.choices[0].message.content
 
 
 def translate_chapter_zh(en_content: str) -> str:
-    """Translate an English chapter to Chinese."""
     log.info("Translating chapter to Chinese ...")
     response = llm_call(
         model=MODEL,
         messages=[
-            {"role": "system", "content": TRANSLATE_SYSTEM_ZH},
+            {"role": "system", "content": translate_system_zh(BOOK)},
             {"role": "user", "content": TRANSLATE_USER_ZH.format(chapter_content=en_content)},
         ],
         temperature=0.3,
@@ -183,11 +166,10 @@ def translate_chapter_zh(en_content: str) -> str:
 
 
 def generate_all_chapters(plan: dict, transcript: str, state: dict) -> dict:
-    """Generate all chapters (EN + ZH) with checkpoint support."""
+    num_chapters = BOOK.get("_num_chapters", 8)
     CHAPTERS_DIR.mkdir(parents=True, exist_ok=True)
 
-    for ch_num in range(1, NUM_CHAPTERS + 1):
-        # English chapter
+    for ch_num in range(1, num_chapters + 1):
         en_key = f"ch{ch_num:02d}_en"
         en_path = CHAPTERS_DIR / f"{en_key}.md"
         if not is_done(state, en_key):
@@ -200,7 +182,6 @@ def generate_all_chapters(plan: dict, transcript: str, state: dict) -> dict:
             log.info("Skipping %s (already done)", en_key)
             en_text = en_path.read_text(encoding="utf-8")
 
-        # Chinese translation
         zh_key = f"ch{ch_num:02d}_zh"
         zh_path = CHAPTERS_DIR / f"{zh_key}.md"
         if not is_done(state, zh_key):
